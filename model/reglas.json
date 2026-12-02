@@ -1,0 +1,195 @@
+{
+  "meta": {
+    "descripcion": "Metadatos de triaje para las reglas R1 a R12 del sensor pasivo. Complementan a sensor/engine.py, que sigue siendo la fuente de nombre, técnica y severidad.",
+    "validado": false,
+    "nota": "Los falsos positivos y los pasos de investigación son hipótesis a validar con operaciones y con capturas reales antes de usarlos como procedimiento."
+  },
+  "reglas": [
+    {
+      "id": "R1",
+      "necesita": "lista de maestros",
+      "descripcion": "Un equipo que no figura en la lista de maestros autorizados envía solicitudes a un esclavo.",
+      "falsos_positivos": [
+        "Un técnico conectando una laptop de mantenimiento sin haberla registrado.",
+        "Un nuevo equipo de monitoreo que todavía no se agregó a la lista."
+      ],
+      "investigacion": [
+        "Confirmar la IP y la dirección física con el inventario del sensor.",
+        "Verificar si hay un ticket de cambio o una intervención programada.",
+        "Revisar si el mismo maestro aparece en las alertas R2 o R3."
+      ],
+      "wireshark": "mbtcp && ip.src == <IP_MAESTRO>",
+      "validado": false
+    },
+    {
+      "id": "R2",
+      "necesita": "lista de maestros",
+      "descripcion": "Un maestro no autorizado escribe en registros o bobinas de un esclavo. Es más grave que R1 porque cambia el estado del equipo.",
+      "falsos_positivos": [
+        "Una escritura de mantenimiento hecha desde un equipo que aún no está en la lista."
+      ],
+      "investigacion": [
+        "Identificar qué registros se escribieron y con qué valores.",
+        "Revisar si esos valores coinciden con una orden de operación registrada.",
+        "Aislar el maestro si no hay justificación y avisar a operaciones."
+      ],
+      "wireshark": "mbtcp && modbus.func_code in {5 6 15 16}",
+      "validado": false
+    },
+    {
+      "id": "R3",
+      "necesita": "límites manuales o aprendidos",
+      "descripcion": "Un valor escrito en un registro queda fuera del rango definido para ese registro.",
+      "falsos_positivos": [
+        "Un límite mal cargado en la configuración del sensor.",
+        "Un cambio de parámetros aprobado que todavía no se reflejó en los límites."
+      ],
+      "investigacion": [
+        "Comparar el valor con la hoja de datos del equipo y con la consigna vigente.",
+        "Verificar si el límite está actualizado antes de tratar la alerta como incidente."
+      ],
+      "wireshark": "mbtcp && modbus.func_code == 6",
+      "validado": false
+    },
+    {
+      "id": "R4",
+      "necesita": "registro de conexión",
+      "descripcion": "Una escritura desconecta el inversor de la red. Puede afectar la estabilidad de la generación distribuida.",
+      "falsos_positivos": [
+        "Una desconexión programada por la distribuidora o por mantenimiento.",
+        "Una prueba de protección que ejecuta el equipo de operaciones."
+      ],
+      "investigacion": [
+        "Confirmar con operaciones si la desconexión estaba planificada.",
+        "Revisar el estado del inversor y de la red después de la orden.",
+        "Si fue inesperada, tratar como incidente y avisar al responsable de la instalación."
+      ],
+      "wireshark": "mbtcp && modbus.func_code == 6",
+      "validado": false
+    },
+    {
+      "id": "R5",
+      "necesita": "nada",
+      "descripcion": "Un equipo pide identificación del servidor o diagnóstico, funciones que no forman parte de la operación normal.",
+      "falsos_positivos": [
+        "Un técnico o una herramienta de inventario consultando el equipo a propósito.",
+        "Un software de monitoreo con sondeos periódicos que no se registró."
+      ],
+      "investigacion": [
+        "Ver si el origen figura como herramienta de inventario o monitoreo.",
+        "Revisar si hubo solicitudes de escritura desde el mismo origen (R2)."
+      ],
+      "wireshark": "mbtcp && modbus.func_code in {8 17 43}",
+      "validado": false
+    },
+    {
+      "id": "R6",
+      "necesita": "nada",
+      "descripcion": "Un maestro lee muchas direcciones inexistentes, señal de que recorre el mapa de registros del equipo.",
+      "falsos_positivos": [
+        "Un software de integración que consulta un rango ampliado sin saber qué direcciones existen."
+      ],
+      "investigacion": [
+        "Revisar qué direcciones se consultaron y si hubo respuestas de error.",
+        "Comparar con la documentación del mapa de registros del equipo."
+      ],
+      "wireshark": "mbtcp && modbus.exception_code",
+      "validado": false
+    },
+    {
+      "id": "R7",
+      "necesita": "límite de tasa",
+      "descripcion": "Un maestro supera el número de solicitudes por segundo definido. Puede indicar una inundación que degrada al equipo.",
+      "falsos_positivos": [
+        "Un proceso de polling configurado con una tasa más alta de lo habitual.",
+        "Un reinicio del maestro que reintenta consultas de forma rápida."
+      ],
+      "investigacion": [
+        "Medir la tasa durante la ventana de la alerta y compararla con la línea base.",
+        "Verificar si el equipo mostró lentitud, pérdida de telemetría o reinicios.",
+        "Si la tasa es una inundación, limitar el origen antes de afectar la operación."
+      ],
+      "wireshark": "mbtcp && ip.src == <IP_MAESTRO>",
+      "validado": false
+    },
+    {
+      "id": "R8",
+      "necesita": "modelo del equipo",
+      "descripcion": "Los valores reportados por un equipo no son compatibles entre sí según el modelo físico. Puede ser un falso dato inyectado o una falla del sensor de campo.",
+      "falsos_positivos": [
+        "Un sensor de medición con falla o descalibrado.",
+        "Un modelo del equipo que no contempla un modo de operación real."
+      ],
+      "investigacion": [
+        "Contrastar con otras mediciones independientes del mismo punto.",
+        "Revisar el estado del equipo y las alarmas locales.",
+        "Si el problema persiste, revisar el modelo antes de culpar al equipo."
+      ],
+      "wireshark": "mbtcp && modbus.func_code == 3",
+      "validado": false
+    },
+    {
+      "id": "R9",
+      "necesita": "línea base",
+      "descripcion": "Un maestro usa una función hacia un esclavo que nunca se vio durante el aprendizaje.",
+      "falsos_positivos": [
+        "Una función usada solo en un procedimiento poco frecuente que no estuvo en la captura de aprendizaje.",
+        "Una actualización de firmware que cambió el comportamiento del equipo."
+      ],
+      "investigacion": [
+        "Confirmar si la función existe en la documentación del equipo.",
+        "Revisar si el cambio coincide con una actualización o mantenimiento registrado.",
+        "Si no hay explicación, incluir la función en el análisis de R2."
+      ],
+      "wireshark": "mbtcp && modbus.func_code == <FUNCION>",
+      "validado": false
+    },
+    {
+      "id": "R10",
+      "necesita": "línea base",
+      "descripcion": "Se escribe un valor en un registro que nunca se escribió durante el aprendizaje.",
+      "falsos_positivos": [
+        "Un registro de configuración que se modifica solo en mantenimiento anual.",
+        "Una línea base aprendida en un período demasiado corto."
+      ],
+      "investigacion": [
+        "Identificar el registro y su función según la documentación del equipo.",
+        "Verificar si hubo intervención técnica en la fecha de la alerta.",
+        "Si la escritura cambia parámetros de operación, tratarla como incidente."
+      ],
+      "wireshark": "mbtcp && modbus.reference_num == <REGISTRO>",
+      "validado": false
+    },
+    {
+      "id": "R11",
+      "necesita": "línea base",
+      "descripcion": "Un maestro envía solicitudes a un esclavo que no existía en el aprendizaje.",
+      "falsos_positivos": [
+        "Un equipo nuevo instalado después de la captura de aprendizaje.",
+        "Un equipo de reserva que entra en operación solo en contingencias."
+      ],
+      "investigacion": [
+        "Confirmar con el inventario si el equipo fue instalado o reemplazado.",
+        "Si no hay registro de instalación, revisar la dirección física y la identidad del equipo."
+      ],
+      "wireshark": "mbtcp && ip.dst == <IP_ESCLAVO>",
+      "validado": false
+    },
+    {
+      "id": "R12",
+      "necesita": "nada",
+      "descripcion": "Una IP aparece asociada a dos direcciones físicas distintas. Es la señal de una suplantación ARP y de un intermediario en la red.",
+      "falsos_positivos": [
+        "Un reemplazo de equipo con la misma IP y la tarjeta cambiada.",
+        "Un balanceador o un par de equipos en redundancia que comparten IP."
+      ],
+      "investigacion": [
+        "Identificar las dos direcciones físicas y los fabricantes de cada una.",
+        "Verificar en el inventario si hubo reemplazo de equipo o redundancia configurada.",
+        "Si no hay explicación, aislar el tráfico y revisar el puerto del switch donde aparece la segunda dirección."
+      ],
+      "wireshark": "arp.duplicate-address-detected || arp.duplicate-address-frame",
+      "validado": false
+    }
+  ]
+}
